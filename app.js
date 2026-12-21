@@ -11,6 +11,8 @@
   const svg = (p, extra = "") => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${p}</svg>`;
   const I = {
     back: svg('<path d="M15 18l-6-6 6-6"/>'),
+    chev: svg('<path d="M9 18l6-6-6-6"/>'),
+    user: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>'),
     close: svg('<path d="M18 6L6 18M6 6l12 12"/>'),
     play: svg('<path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none"/>'),
     pause: svg('<rect x="6" y="4.5" width="4" height="15" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="4.5" width="4" height="15" rx="1" fill="currentColor" stroke="none"/>'),
@@ -39,6 +41,11 @@
     words: [],
     remind: true,
     spentMs: 0,
+    // MY 설정
+    goal: 20,        // 하루 목표(분)
+    textSize: 0,     // 지문 글자 크기 0 보통 · 1 크게 · 2 아주 크게
+    rate: 1,         // 기본 재생 속도
+    contrast: false, // 명도 대비 높이기
   });
   let S;
   try { S = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch { S = fresh(); }
@@ -163,6 +170,7 @@
       <button class="tab" data-act="nav" data-to="#/home" ${cur === "home" ? 'aria-current="page"' : ""}>${I.home}홈</button>
       <button class="tab" data-act="nav" data-to="#/words" ${cur === "words" ? 'aria-current="page"' : ""}>${I.book}단어장</button>
       <button class="tab" data-act="nav" data-to="#/record" ${cur === "record" ? 'aria-current="page"' : ""}>${I.chart}학습 기록</button>
+      <button class="tab" data-act="nav" data-to="#/me" ${cur === "me" ? 'aria-current="page"' : ""}>${I.user}MY</button>
     </nav>`;
   const aiTag = (t) => `<span class="ai-tag">${I.spark}${t}</span>`;
 
@@ -321,7 +329,7 @@
         </div>
         <div class="scroll">
           <button class="lang" data-act="demoLang" aria-label="학습 언어 바꾸기, 지금은 English">학습 언어 <b>English</b>${I.back}</button>
-          <h1 class="greet">오늘은 20분만<br>이어서 해 볼까요?</h1>
+          <h1 class="greet">오늘은 ${S.goal}분만<br>이어서 해 볼까요?</h1>
           <section class="resume" aria-label="이어서 학습하기">
             <p class="resume-meta">${UNIT.code} ${UNIT.title}<br>${meta}</p>
             <p class="resume-quote">${quote}</p>
@@ -342,21 +350,23 @@
               <span class="unit-info"><strong>Unit ${i + 2}. ${name}</strong><span>${open ? "새로 열렸어요" : `Unit ${i + 1}을 마치면 열려요`}</span></span></button>`;
             }).join("")}
           </div>
-          <button class="demo-reset" data-act="reset">처음 상태로 되돌리기 (시연용)</button>
         </div>
         ${tabs("home")}
       </div>`;
     acts.demoOnly = () => toast(`프로토타입에서는 ${UNIT.code}만 체험할 수 있어요`);
     acts.demoLang = () => toast("프로토타입에서는 English만 체험할 수 있어요");
-    // 브라우저 기본 확인창(confirm) 대신 앱 안의 시트로 묻는다. 내장 브라우저·웹뷰에서도 동작한다.
-    acts.reset = () => openSheet(`
+  };
+
+  // 브라우저 기본 확인창(confirm) 대신 앱 안의 시트로 묻는다. 내장 브라우저·웹뷰에서도 동작한다.
+  function askReset() {
+    openSheet(`
       <div class="sheet-scroll"><h3 class="confirm-h">학습 기록을 지울까요?</h3>
         <p class="confirm-p">세션 진행, 확인 문제 답, 저장한 단어가 모두 지워지고 처음 상태로 돌아가요.</p></div>
       <div class="sheet-foot">
         <button class="btn btn-ghost" data-close-sheet>취소</button>
         <button class="btn btn-danger" data-s="reset">기록 지우기</button>
       </div>`, (el) => {
-      el.querySelector('[data-s="reset"]').onclick = () => { localStorage.removeItem(KEY); S = fresh(); render(); toast("처음 상태로 돌렸어요"); };
+      el.querySelector('[data-s="reset"]').onclick = () => { localStorage.removeItem(KEY); S = fresh(); applyPrefs(); render(); toast("처음 상태로 돌렸어요"); };
     });
   };
 
@@ -828,6 +838,83 @@
       </div>`;
   };
 
+  /* ---------------- MY: 내 정보와 설정 ---------------- */
+  function applyPrefs() {
+    const r = document.documentElement;
+    r.style.setProperty("--read-scale", [1, 1.12, 1.25][S.textSize] || 1);
+    r.classList.toggle("hc", !!S.contrast);
+    reading.rate = S.rate;
+  }
+  R.me = () => {
+    const seg = (k, opts, label) => `<div class="mini-seg" role="radiogroup" aria-label="${label}">${opts.map(([v, t]) =>
+      `<button role="radio" aria-checked="${S[k] === v}" data-act="pref" data-k="${k}" data-v="${v}">${t}</button>`).join("")}</div>`;
+    const sw = (k, label) => `<button class="switch" role="switch" aria-checked="${!!S[k]}" aria-label="${label}" data-act="toggle" data-k="${k}"></button>`;
+    $view.innerHTML = `
+      <div class="screen">
+        <h1 class="page-title">MY</h1>
+        <div class="scroll">
+          <section class="profile" aria-label="내 정보">
+            <span class="avatar" aria-hidden="true">외</span>
+            <div class="profile-info"><strong>김외대</strong><span>영어통번역학부 3학년</span></div>
+            <span class="sso">${I.shield}포털 연결됨</span>
+          </section>
+          <div class="stats">
+            <div><b>${Math.round(S.spentMs / 60000)}분</b><span>누적 학습</span></div>
+            <div><b>${S.words.length}개</b><span>저장 단어</span></div>
+            <div><b>${doneCount()}/3</b><span>완료 세션</span></div>
+          </div>
+
+          <h2 class="group-h">학습</h2>
+          <div class="group">
+            <div class="row"><span>하루 목표</span>${seg("goal", [[10, "10분"], [20, "20분"], [30, "30분"]], "하루 목표")}</div>
+            <div class="row"><span>복습 알림<small>매일 오후 9시, 저장한 단어로 3분 퀴즈</small></span>${sw("remind", "복습 알림")}</div>
+            <button class="row" data-act="demoLang"><span>학습 언어</span><em>English${I.chev}</em></button>
+          </div>
+
+          <h2 class="group-h">읽기와 듣기</h2>
+          <div class="group">
+            <div class="row"><span>지문 글자 크기</span>${seg("textSize", [[0, "보통"], [1, "크게"], [2, "아주 크게"]], "지문 글자 크기")}</div>
+            <div class="row"><span>기본 재생 속도</span>${seg("rate", [[0.8, "0.8x"], [1, "1x"], [1.2, "1.2x"]], "기본 재생 속도")}</div>
+            <div class="row"><span>명도 대비 높이기<small>글자와 선을 더 진하게 보여줘요</small></span>${sw("contrast", "명도 대비 높이기")}</div>
+          </div>
+
+          <h2 class="group-h">AI와 데이터</h2>
+          <div class="group">
+            <button class="row" data-act="aiInfo"><span>AI가 만든 콘텐츠 안내</span><em>${I.chev}</em></button>
+            <div class="row"><span>다운로드한 강의<small>다운로드 없이 바로 학습해요</small></span><em>0 MB</em></div>
+          </div>
+
+          <h2 class="group-h">지원</h2>
+          <div class="group">
+            <button class="row" data-act="contact"><span>원격교육지원센터 문의</span><em>${I.chev}</em></button>
+            <div class="row"><span>앱 버전</span><em>프로토타입 1.0</em></div>
+          </div>
+
+          <div class="group group-last"><button class="row is-danger" data-act="reset">학습 기록 초기화</button></div>
+        </div>
+        ${tabs("me")}
+      </div>`;
+    acts.pref = (el) => {
+      S[el.dataset.k] = +el.dataset.v; save(); applyPrefs();
+      el.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", b === el));
+    };
+    acts.toggle = (el) => {
+      const k = el.dataset.k;
+      S[k] = !S[k]; save(); applyPrefs(); el.setAttribute("aria-checked", S[k]);
+      if (k === "remind") toast(S.remind ? "매일 오후 9시에 알려 드릴게요" : "복습 알림을 껐어요");
+    };
+    acts.demoLang = () => toast("프로토타입에서는 English만 체험할 수 있어요");
+    acts.contact = () => toast("프로토타입에서는 문의를 보낼 수 없어요");
+    acts.reset = askReset;
+    acts.aiInfo = () => openSheet(`
+      <div class="sheet-scroll"><h3 class="confirm-h">AI가 만든 콘텐츠 안내</h3>
+        <p class="confirm-p"><b>지문</b>은 HUFS Contents 원문이에요. 화면에 'HUFS Contents 원문'으로 표시돼요.</p>
+        <p class="confirm-p"><b>단어 뜻과 예문, 확인 문제와 해설, AI 튜터 답변, 발음 피드백, 쓰기 문항과 첨삭</b>은 생성형 AI가 만들었어요. 화면에 ${aiTag("AI")} 표시가 붙어요.</p>
+        <p class="confirm-p">AI 답변은 틀릴 수 있어요. 시험이나 과제 전에는 교재와 교수님 안내를 함께 확인해 주세요.</p>
+        <p class="confirm-p">학습 기록은 이 기기에만 저장돼요. 녹음은 발음 분석에만 쓰고 보관하지 않는 것을 원칙으로 해요.</p></div>
+      <div class="sheet-foot"><button class="btn btn-primary" data-close-sheet>확인</button></div>`);
+  };
+
   /* ---------------- 라우터 ---------------- */
   function render() {
     stopSpeech();
@@ -859,7 +946,7 @@
   // 화면 전환: 깊이 들어가면 오른쪽에서 밀려 들어오고(push), 나오면 되돌아 나간다(pop). 탭끼리는 겹쳐 바뀐다.
   const depth = (h) => {
     const [a, b] = (h.replace(/^#\/?/, "") || "home").split("/");
-    return ["home", "words", "record"].includes(a) ? 0 : a === "unit" ? 1 : b == null || a === "report" ? 2 : 3;
+    return ["home", "words", "record", "me"].includes(a) ? 0 : a === "unit" ? 1 : b == null || a === "report" ? 2 : 3;
   };
   let lastHash = location.hash;
   window.addEventListener("hashchange", (e) => {
@@ -876,5 +963,6 @@
     const b = $view.querySelector(".screen > .tabs, .screen > .dock, .screen > .player");
     $view.style.setProperty("--chrome-b", (b ? b.offsetHeight : 0) + "px");
   }).observe($view, { childList: true, subtree: true });
+  applyPrefs();
   render();
 })();
