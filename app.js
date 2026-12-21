@@ -34,7 +34,8 @@
   /* ---------------- 상태 ---------------- */
   const KEY = "renarrate-proto-v2"; // 콘텐츠가 바뀌면 버전을 올려 예전 기록과 섞이지 않게 한다
   const fresh = () => ({
-    resumeSent: 2,          // 어제 3번째 문장까지 들은 상태로 시작 ('이어서 학습하기' 시연용)
+    onboarded: false,       // 처음 열 때 시작 안내(#/start)를 봤는지
+    resumeSent: 0,          // 마지막으로 들은 다음 문장 ('이어서 학습하기')
     s1: { done: false, answers: [null, null, null] },
     s2: { done: false, scores: [null, null, null] },
     s3: { done: false, text: "", score: null, usedSample: false },
@@ -305,9 +306,9 @@
     const pct = Math.round((doneCount() / 3) * 100);
     let meta, quote, cta, to;
     if (nx === "s1") {
-      meta = `Session 1 Listen &amp; Read 진행 중, ${PASSAGE.length}문장 중 ${S.resumeSent + 1}번째`;
+      meta = S.resumeSent ? `Session 1 Listen &amp; Read 진행 중, ${PASSAGE.length}문장 중 ${S.resumeSent + 1}번째` : "첫 순서: Session 1 Listen &amp; Read";
       quote = `<mark>${esc(PASSAGE[S.resumeSent])}</mark>`;
-      cta = "이어서 학습하기"; to = "#/s1";
+      cta = S.resumeSent ? "이어서 학습하기" : "학습 시작하기"; to = "#/s1";
     } else if (nx === "s2") {
       meta = "다음 순서: Session 2 Shadow &amp; Speak";
       quote = `<mark>${esc(SHADOW[0].text)}</mark>`;
@@ -329,7 +330,7 @@
         </div>
         <div class="scroll">
           <button class="lang" data-act="demoLang" aria-label="학습 언어 바꾸기, 지금은 English">학습 언어 <b>English</b>${I.back}</button>
-          <h1 class="greet">오늘은 ${S.goal}분만<br>이어서 해 볼까요?</h1>
+          <h1 class="greet">오늘은 ${S.goal}분만<br>${doneCount() || S.resumeSent ? "이어서" : "같이 시작해"} 볼까요?</h1>
           <section class="resume" aria-label="이어서 학습하기">
             <p class="resume-meta">${UNIT.code} ${UNIT.title}<br>${meta}</p>
             <p class="resume-quote">${quote}</p>
@@ -366,7 +367,7 @@
         <button class="btn btn-ghost" data-close-sheet>취소</button>
         <button class="btn btn-danger" data-s="reset">기록 지우기</button>
       </div>`, (el) => {
-      el.querySelector('[data-s="reset"]').onclick = () => { localStorage.removeItem(KEY); S = fresh(); applyPrefs(); render(); toast("처음 상태로 돌렸어요"); };
+      el.querySelector('[data-s="reset"]').onclick = () => { localStorage.removeItem(KEY); S = fresh(); applyPrefs(); go("#/start"); toast("처음 상태로 돌렸어요"); };
     });
   };
 
@@ -886,6 +887,7 @@
 
           <h2 class="group-h">지원</h2>
           <div class="group">
+            <button class="row" data-act="nav" data-to="#/start"><span>시작 안내 다시 보기</span><em>${I.chev}</em></button>
             <button class="row" data-act="contact"><span>원격교육지원센터 문의</span><em>${I.chev}</em></button>
             <div class="row"><span>앱 버전</span><em>프로토타입 1.0</em></div>
           </div>
@@ -915,6 +917,57 @@
       <div class="sheet-foot"><button class="btn btn-primary" data-close-sheet>확인</button></div>`);
   };
 
+  /* ---------------- 처음 열 때: 시작 안내 3장 ----------------
+     포털 자동 로그인이라 가입·실력 테스트는 없다. 계정 확인, 하루 목표, 첫 단원 소개만 하고 건너뛸 수 있다. */
+  R.start = (step) => {
+    const n = [1, 2].includes(step) ? step : 0;
+    const dots = `<div class="ob-dots" role="img" aria-label="3단계 중 ${n + 1}단계">${[0, 1, 2].map((i) => `<i class="${i === n ? "is-on" : ""}"></i>`).join("")}</div>`;
+    const top = `<header class="bar">
+        ${n ? `<button class="icon-btn" data-act="nav" data-to="#/start/${n - 1}" aria-label="뒤로">${I.back}</button>` : '<span class="bar-spacer"></span>'}
+        ${dots}
+        ${n < 2 ? '<button class="link-btn" data-act="obDone" data-to="#/home">건너뛰기</button>' : '<span class="bar-spacer"></span>'}
+      </header>`;
+    let body, foot;
+    if (n === 0) {
+      body = `
+        <p class="wordmark"><span class="motif" aria-hidden="true"></span>HUFS Contents</p>
+        <h1 class="ob-h">포털 계정으로<br>연결됐어요</h1>
+        <p class="ob-p">따로 가입하지 않아도 돼요. 수강 중인 강의와 학습 기록이 이 계정으로 이어져요.</p>
+        <section class="profile" aria-label="연결된 계정">
+          <span class="avatar" aria-hidden="true">외</span>
+          <div class="profile-info"><strong>김외대</strong><span>영어통번역학부 3학년</span></div>
+          <span class="sso">${I.shield}포털 연결됨</span>
+        </section>
+        <p class="ob-note">내 계정이 아니면 포털에서 로그아웃한 뒤 다시 열어 주세요.</p>`;
+      foot = `<button class="btn btn-primary" data-act="nav" data-to="#/start/1">계속</button>`;
+    } else if (n === 1) {
+      const goals = [[10, "가볍게", "하루에 세션 하나, 4일이면 한 단원"], [20, "꾸준히", "이틀이면 한 단원"], [30, "집중해서", "하루에 세션 두 개씩"]];
+      body = `
+        <h1 class="ob-h">하루에 얼마나<br>공부할까요?</h1>
+        <p class="ob-p">목표 시간에 맞춰 홈에서 오늘 할 분량을 알려 드려요. MY에서 언제든 바꿀 수 있어요.</p>
+        <div class="options" role="radiogroup" aria-label="하루 목표">
+          ${goals.map(([v, t, d]) => `<button class="opt ob-goal" role="radio" aria-checked="${S.goal === v}" data-act="obGoal" data-v="${v}">
+            <span class="ob-min">${v}분</span><span class="ob-goal-t"><strong>${t}</strong><small>${d}</small></span><span class="ob-tick">${I.check}</span></button>`).join("")}
+        </div>`;
+      foot = `<button class="btn btn-primary" data-act="nav" data-to="#/start/2">계속</button>`;
+    } else {
+      body = `
+        <h1 class="ob-h">Unit 1. ${UNIT.title}부터<br>시작해요</h1>
+        <p class="ob-p">${UNIT.course}의 첫 단원이에요. 하루 ${S.goal}분이면 ${Math.ceil(UNIT.minutes / S.goal)}일 정도 걸려요.</p>
+        <ol class="ob-steps">
+          ${UNIT.sessions.map((s, i) => `<li><span class="unit-badge">${i + 1}</span><span class="unit-info"><strong>${s.title}</strong><span>${s.desc}</span></span><span class="unit-state">${s.minutes}분</span></li>`).join("")}
+        </ol>`;
+      foot = `<button class="btn btn-ghost" data-act="obDone" data-to="#/home">홈 둘러보기</button>
+        <button class="btn btn-primary" data-act="obDone" data-to="#/s1">첫 세션 시작</button>`;
+    }
+    $view.innerHTML = `<div class="screen">${top}<div class="scroll ob">${body}</div><div class="dock">${foot}</div></div>`;
+    acts.obGoal = (el) => {
+      S.goal = +el.dataset.v; save();
+      el.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", b === el));
+    };
+    acts.obDone = (el) => { S.onboarded = true; save(); go(el.dataset.to); };
+  };
+
   /* ---------------- 라우터 ---------------- */
   function render() {
     stopSpeech();
@@ -931,6 +984,7 @@
     else if (a === "s3" && b === "result") R.s3result();
     else if (a === "s3") R.s3();
     else if (a === "done" && ["s1", "s2", "s3"].includes(b)) R.done(b);
+    else if (a === "start") R.start(+b || 0);
     else if (R[a] && !["quiz", "done", "s3result"].includes(a)) R[a]();
     else R.home();
     $view.focus({ preventScroll: true });
@@ -946,15 +1000,19 @@
   // 화면 전환: 깊이 들어가면 오른쪽에서 밀려 들어오고(push), 나오면 되돌아 나간다(pop). 탭끼리는 겹쳐 바뀐다.
   const depth = (h) => {
     const [a, b] = (h.replace(/^#\/?/, "") || "home").split("/");
+    if (a === "start") return 10 + (+b || 0); // 시작 안내는 장끼리만 밀고 당긴다
     return ["home", "words", "record", "me"].includes(a) ? 0 : a === "unit" ? 1 : b == null || a === "report" ? 2 : 3;
   };
+  // 처음 열면 홈 대신 시작 안내부터. 다른 화면 주소로 바로 들어온 경우(시연·심사용 링크)는 막지 않는다.
+  if (!S.onboarded && /^(#\/?(home)?)?$/.test(location.hash)) history.replaceState(null, "", "#/start");
   let lastHash = location.hash;
   window.addEventListener("hashchange", (e) => {
     const from = depth(lastHash), to = depth(location.hash);
     lastHash = location.hash;
     // iOS 사파리의 가장자리 스와이프 뒤로가기는 자체 애니메이션이 있어 겹치지 않게 그냥 바꾼다
     if (!document.startViewTransition || e.hasUAVisualTransition) return render();
-    document.documentElement.dataset.nav = calm() || (to === 0 && from === 0) ? "fade" : to < from ? "pop" : "push";
+    const leaveStart = from >= 10 && to < 10; // 시작 안내를 마치고 앱으로 들어갈 때는 겹쳐 바꾼다
+    document.documentElement.dataset.nav = calm() || leaveStart || (to === 0 && from === 0) ? "fade" : to < from ? "pop" : "push";
     document.startViewTransition(render);
   });
 
